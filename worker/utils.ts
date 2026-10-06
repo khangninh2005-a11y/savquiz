@@ -103,13 +103,16 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 
 export async function getUser(c: Context, db: D1Database): Promise<any | null> {
   let token = c.req.header('Authorization') || '';
+  if (token) {
+    token = token.replace(/^Bearer\s+/i, '').trim();
+  }
   if (!token) {
     const url = new URL(c.req.url);
     token = url.searchParams.get('user_token') || '';
   }
   if (!token) {
     const body = await getBody(c);
-    token = body.user_token || '';
+    token = (body.user_token || '').replace(/^Bearer\s+/i, '').trim();
   }
   if (!token) return null;
 

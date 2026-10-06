@@ -237,6 +237,31 @@ quizRouter.post('/quiz/getList', async (c) => {
   return c.json({ status: 'success', message: '', data: list });
 });
 
+quizRouter.post('/quiz/getMyList', async (c) => {
+  const db = c.env.DB;
+  const user = await requireAuth(c, db);
+  if (!user) return c.json({ status: 'failed', message: 'Unauthorized' }, 401);
+
+  const userGroupIds = (user.group_ids || '1').split(',').map((g: string) => g.trim());
+  const { results: allQuizzes } = await db.prepare('SELECT * FROM sq_quiz WHERE trash_status = 0 ORDER BY id DESC').all<any>();
+
+  const filtered = (allQuizzes || []).filter((q) => {
+    if (user.account_type_id === 1) return true; // Admin sees all
+    const quizGids = (q.gids || '').split(',').map((g: string) => g.trim());
+    return quizGids.some((gid: string) => userGroupIds.includes(gid));
+  });
+
+  const list = filtered.map((q) => {
+    const qidArr = (q.qids || '').split(',').map((s: string) => s.trim()).filter(Boolean);
+    return {
+      ...q,
+      no_of_questions: qidArr.length,
+    };
+  });
+
+  return c.json({ status: 'success', message: '', data: list });
+});
+
 quizRouter.post('/quiz/getQuiz', async (c) => {
   const db = c.env.DB;
   const user = await requireAuth(c, db);
@@ -304,20 +329,38 @@ quizRouter.post('/quiz/add', async (c) => {
   return c.json({ status: 'success', id: Number(res.meta?.last_row_id || 0), message: 'Tạo bài thi thành công' });
 });
 
-quizRouter.post('/quiz/update', async (c) => {
+const handleUpdateQuiz = async (c: any) => {
   const db = c.env.DB;
   const user = await requireAuth(c, db);
   if (!user) return c.json({ status: 'failed', message: 'Unauthorized' }, 401);
 
   const raw = await getBody(c);
   const data = parseBodyData(raw);
-  const id = Number(data.id || data.quid);
+  const id = Number(data.id || data.quid || raw.id || raw.quid);
   if (!id) return c.json({ status: 'failed', message: 'Quiz ID required' });
 
-  const startDatetime = data.start_datetime ? Math.floor(new Date(data.start_datetime).getTime() / 1000) : undefined;
-  const endDatetime = data.end_datetime ? Math.floor(new Date(data.end_datetime).getTime() / 1000) : undefined;
-  const qids = Array.isArray(data['qids[]']) ? data['qids[]'].join(',') : data.qids;
-  const gids = Array.isArray(data['gids[]']) ? data['gids[]'].join(',') : data.gids;
+  let startDatetime: number | undefined = undefined;
+  if (data.start_datetime) {
+    if (typeof data.start_datetime === 'number') {
+      startDatetime = data.start_datetime;
+    } else {
+      const parsed = Math.floor(new Date(data.start_datetime).getTime() / 1000);
+      if (!isNaN(parsed)) startDatetime = parsed;
+    }
+  }
+
+  let endDatetime: number | undefined = undefined;
+  if (data.end_datetime) {
+    if (typeof data.end_datetime === 'number') {
+      endDatetime = data.end_datetime;
+    } else {
+      const parsed = Math.floor(new Date(data.end_datetime).getTime() / 1000);
+      if (!isNaN(parsed)) endDatetime = parsed;
+    }
+  }
+
+  const qids = Array.isArray(data['qids[]']) ? data['qids[]'].join(',') : (Array.isArray(data.qids) ? data.qids.join(',') : data.qids);
+  const gids = Array.isArray(data['gids[]']) ? data['gids[]'].join(',') : (Array.isArray(data.gids) ? data.gids.join(',') : (data.gids || data['gids[]']));
 
   let query = 'UPDATE sq_quiz SET ';
   const updates: string[] = [];
@@ -335,11 +378,16 @@ quizRouter.post('/quiz/update', async (c) => {
   if (data.incorrect_score !== undefined) { updates.push('incorrect_score = ?'); params.push(Number(data.incorrect_score)); }
   if (data.duration !== undefined) { updates.push('duration = ?'); params.push(Number(data.duration)); }
   if (data.show_result !== undefined) { updates.push('show_result = ?'); params.push(Number(data.show_result)); }
-  if (data.shuffle_questions !== undefined) { updates.push('shuffle_questions = ?'); params.push(Number(data.shuffle_questions)); }
-  if (data.shuffle_options !== undefined) { updates.push('shuffle_options = ?'); params.push(Number(data.shuffle_options)); }
-  if (data.quiz_password !== undefined) { updates.push('quiz_password = ?'); params.push(data.quiz_password); }
-  if (data.anti_cheating !== undefined) { updates.push('anti_cheating = ?'); params.push(Number(data.anti_cheating)); }
-  if (data.max_tab_switches !== undefined) { updates.push('max_tab_switches = ?'); params.push(Number(data.max_tab_switches)); }
+  if (data.shuffle_questions !== undefined) { updates.push('shuffle_questions = ?'); params.push(Number(data.shuffle_questions) ? 1 : 0); }
+  if (data.shuffle_options !== undefined) { updates.push('shuffle_options = ?'); params.push(Number(data.shuffle_options) ? 1 : 0); }
+  if (data.quiz_password !== undefined) { updates.push('quiz_password = ?'); params.push(String(data.quiz_password).trim()); }
+  if (data.matrix_config !== undefined) {
+    const cfg = typeof data.matrix_config === 'string' ? data.matrix_config : JSON.stringify(data.matrix_config);
+    updates.push('matrix_config = ?');
+    params.push(cfg);
+  }
+  if (data.anti_cheating !== undefined) { updates.push('anti_cheating = ?'); params.push(Number(data.anti_cheating) ? 1 : 0); }
+  if (data.max_tab_switches !== undefined) { updates.push('max_tab_switches = ?'); params.push(Number(data.max_tab_switches) || 3); }
 
   if (updates.length > 0) {
     query += updates.join(', ') + ' WHERE id = ?';
@@ -348,9 +396,12 @@ quizRouter.post('/quiz/update', async (c) => {
   }
 
   return c.json({ status: 'success', message: 'Cập nhật bài thi thành công' });
-});
+};
 
-quizRouter.post('/quiz/delete', async (c) => {
+quizRouter.post('/quiz/edit', handleUpdateQuiz);
+quizRouter.post('/quiz/update', handleUpdateQuiz);
+
+const handleDeleteQuiz = async (c: any) => {
   const db = c.env.DB;
   const user = await requireAuth(c, db);
   if (!user) return c.json({ status: 'failed', message: 'Unauthorized' }, 401);
@@ -361,6 +412,73 @@ quizRouter.post('/quiz/delete', async (c) => {
 
   await db.prepare('UPDATE sq_quiz SET trash_status = 1 WHERE id = ?').bind(id).run();
   return c.json({ status: 'success', message: 'Đã xóa bài thi' });
+};
+
+quizRouter.post('/quiz/remove', handleDeleteQuiz);
+quizRouter.post('/quiz/delete', handleDeleteQuiz);
+
+quizRouter.post('/quiz/addQuestionIntoQuiz', async (c) => {
+  const db = c.env.DB;
+  const user = await requireAuth(c, db);
+  if (!user) return c.json({ status: 'failed', message: 'Unauthorized' }, 401);
+
+  const body = await getBody(c);
+  const quid = Number(body.quid);
+  const qid = Number(body.qid);
+  if (!quid || !qid) return c.json({ status: 'failed', message: 'quid and qid required' });
+
+  const quiz = await db.prepare('SELECT qids FROM sq_quiz WHERE id = ?').bind(quid).first<any>();
+  if (!quiz) return c.json({ status: 'failed', message: 'Quiz not found' });
+
+  const qids = (quiz.qids || '').split(',').map((s: string) => s.trim()).filter(Boolean);
+  if (!qids.includes(String(qid))) {
+    qids.push(String(qid));
+  }
+  const newQids = qids.join(',');
+  await db.prepare('UPDATE sq_quiz SET qids = ? WHERE id = ?').bind(newQids, quid).run();
+
+  return c.json({ status: 'success', message: 'Thêm câu hỏi vào đề thi thành công', qids: newQids });
+});
+
+quizRouter.post('/quiz/removeQuestionIntoQuiz', async (c) => {
+  const db = c.env.DB;
+  const user = await requireAuth(c, db);
+  if (!user) return c.json({ status: 'failed', message: 'Unauthorized' }, 401);
+
+  const body = await getBody(c);
+  const quid = Number(body.quid);
+  const qid = Number(body.qid);
+  if (!quid || !qid) return c.json({ status: 'failed', message: 'quid and qid required' });
+
+  const quiz = await db.prepare('SELECT qids FROM sq_quiz WHERE id = ?').bind(quid).first<any>();
+  if (!quiz) return c.json({ status: 'failed', message: 'Quiz not found' });
+
+  const qids = (quiz.qids || '').split(',').map((s: string) => s.trim()).filter(Boolean);
+  const filtered = qids.filter((id: string) => id !== String(qid));
+  const newQids = filtered.join(',');
+  await db.prepare('UPDATE sq_quiz SET qids = ? WHERE id = ?').bind(newQids, quid).run();
+
+  return c.json({ status: 'success', message: 'Đã gỡ câu hỏi khỏi đề thi', qids: newQids });
+});
+
+quizRouter.post('/quiz/assignQuestions', async (c) => {
+  const db = c.env.DB;
+  const user = await requireAuth(c, db);
+  if (!user) return c.json({ status: 'failed', message: 'Unauthorized' }, 401);
+
+  const body = await getBody(c);
+  const quid = Number(body.quid);
+  if (!quid) return c.json({ status: 'failed', message: 'quid required' });
+
+  let qids = '';
+  if (Array.isArray(body.qids)) {
+    qids = body.qids.map(Number).filter((n: number) => !isNaN(n) && n > 0).join(',');
+  } else if (typeof body.qids === 'string') {
+    qids = body.qids;
+  }
+
+  await db.prepare('UPDATE sq_quiz SET qids = ? WHERE id = ?').bind(qids, quid).run();
+  return c.json({ status: 'success', message: 'Cập nhật danh sách câu hỏi thành công', data: { qids }, qids });
 });
 
 quizRouter.post('/quiz/validateQuiz', async (c) => {
