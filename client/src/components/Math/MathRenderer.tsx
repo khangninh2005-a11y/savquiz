@@ -52,16 +52,29 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
     // Ensure MathJax 3 is loaded if not already
     if (!window.MathJax) {
       const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js';
+      script.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-svg.js';
       script.async = true;
       document.head.appendChild(script);
     }
 
-    // Typeset MathJax after DOM render
-    if (window.MathJax && window.MathJax.typesetPromise && containerRef.current) {
-      window.MathJax.typesetPromise([containerRef.current]).catch((err: any) =>
-        console.warn('MathJax typeset error:', err)
-      );
+    const doTypeset = () => {
+      if (window.MathJax && window.MathJax.typesetPromise && containerRef.current) {
+        window.MathJax.typesetPromise([containerRef.current]).catch((err: any) =>
+          console.warn('MathJax typeset error:', err)
+        );
+      }
+    };
+
+    if (window.MathJax && window.MathJax.typesetPromise) {
+      doTypeset();
+    } else {
+      const timer = setInterval(() => {
+        if (window.MathJax && window.MathJax.typesetPromise) {
+          clearInterval(timer);
+          doTypeset();
+        }
+      }, 100);
+      return () => clearInterval(timer);
     }
   }, [rawHtml]);
 

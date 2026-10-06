@@ -7,6 +7,7 @@ import { qbankRouter } from './routes/qbank';
 import { quizRouter } from './routes/quiz';
 import { resultRouter } from './routes/result';
 import { uploadRouter } from './routes/upload';
+import { mmlRouter } from './routes/mml';
 
 export interface Env {
   DB: D1Database;
@@ -78,13 +79,18 @@ app.route('/', api);
 // Direct /uploads/:filename route
 app.route('/', uploadRouter);
 
+// Wiris mml2svg routes
+app.route('/mml2svg', mmlRouter);
+api.route('/mml2svg', mmlRouter);
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
-    // If request is an API call or upload file request, let Hono handle it
+    // If request is an API call, mml2svg, or upload file request, let Hono handle it
     if (
       url.pathname.startsWith('/api') ||
+      url.pathname.startsWith('/mml2svg') ||
       url.pathname.startsWith('/login') ||
       url.pathname.startsWith('/user') ||
       url.pathname.startsWith('/qbank') ||
