@@ -40,13 +40,41 @@ export const safeDecodeBase64 = (str: string): string => {
   }
 };
 
+export const formatMathContent = (content: string): string => {
+  if (!content || typeof content !== 'string') return '';
+  const trimmed = content.trim();
+
+  // If already MathML or already has LaTeX delimiters ($ or \( or \[) or Wiris image
+  if (
+    trimmed.includes('<math') ||
+    trimmed.includes('$') ||
+    trimmed.includes('\\(') ||
+    trimmed.includes('\\[') ||
+    trimmed.includes('class="Wirisformula"')
+  ) {
+    return content;
+  }
+
+  // Check if it has LaTeX commands like \frac, \sqrt, \alpha, \sum, \pm, \in, \vec, etc.
+  const hasLatexCmd = /\\[a-zA-Z]+/.test(trimmed);
+  // Check if it has math exponents/subscripts like x^2, x_1
+  const hasSubSup = /([a-zA-Z0-9]\^[0-9a-zA-Z{}]|[a-zA-Z0-9]_[0-9a-zA-Z{}])/.test(trimmed);
+
+  if ((hasLatexCmd || hasSubSup) && !trimmed.includes('<') && !trimmed.includes('>')) {
+    return `$${trimmed}$`;
+  }
+
+  return content;
+};
+
 export const MathRenderer: React.FC<MathRendererProps> = ({
   content,
   isBase64 = false,
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const rawHtml = isBase64 ? safeDecodeBase64(content) : content;
+  const decoded = isBase64 ? safeDecodeBase64(content) : content;
+  const rawHtml = formatMathContent(decoded);
 
   useEffect(() => {
     // Ensure MathJax 3 is loaded if not already
