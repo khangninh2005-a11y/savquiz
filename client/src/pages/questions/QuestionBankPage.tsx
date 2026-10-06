@@ -17,12 +17,10 @@ import {
   X,
   Sparkles,
   ArrowRightLeft,
-  Calculator,
 } from 'lucide-react';
 import { qbankApi } from '../../api/qbankApi';
 import type { Question, Category, QuestionType, QuestionOption, DifficultyLevel, QuestionTypeItem } from '../../types';
 import { MathRenderer } from '../../components/Math/MathRenderer';
-import { MathFormulaModal } from '../../components/Math/MathFormulaModal';
 import { TinyMceEditor } from '../../components/Editor/TinyMceEditor';
 import { Modal } from '../../components/Common/Modal';
 import { ConfirmModal } from '../../components/Common/ConfirmModal';
@@ -57,50 +55,26 @@ export const QuestionBankPage: React.FC = () => {
   const [formMediaUrl, setFormMediaUrl] = useState('');
   const [formMediaType, setFormMediaType] = useState<'image' | 'audio' | ''>('');
   const [isUploading, setIsUploading] = useState(false);
-  const [formOptions, setFormOptions] = useState<
-    { id?: number; option: string; score: number }[]
-  >([
-    { option: '', score: 1 },
-    { option: '', score: 0 },
-    { option: '', score: 0 },
-    { option: '', score: 0 },
-  ]);
+  interface FormOptionItem {
+    id?: number;
+    keyId: string;
+    option: string;
+    score: number;
+  }
 
-  // Math Formula Modal state for options
-  const [formulaModal, setFormulaModal] = useState<{
-    isOpen: boolean;
-    targetType: 'option' | 'matchLeft' | 'matchRight' | 'shortAnswer';
-    targetIndex?: number;
-    initialValue?: string;
-  }>({
-    isOpen: false,
-    targetType: 'option',
+  const createFormOption = (score: number = 0, option: string = '', id?: number): FormOptionItem => ({
+    id,
+    keyId: `opt-${id || Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    option,
+    score,
   });
 
-  const handleOpenFormulaModal = (
-    targetType: 'option' | 'matchLeft' | 'matchRight' | 'shortAnswer',
-    targetIndex?: number,
-    currentVal?: string
-  ) => {
-    setFormulaModal({
-      isOpen: true,
-      targetType,
-      targetIndex,
-      initialValue: currentVal || '',
-    });
-  };
-
-  const handleInsertFormula = (formulaCode: string) => {
-    if (formulaModal.targetType === 'option' && typeof formulaModal.targetIndex === 'number') {
-      handleOptionChange(formulaModal.targetIndex, formulaCode);
-    } else if (formulaModal.targetType === 'shortAnswer') {
-      handleOptionChange(0, formulaCode);
-    } else if (formulaModal.targetType === 'matchLeft' && typeof formulaModal.targetIndex === 'number') {
-      handleMatchLeftChange(formulaModal.targetIndex, formulaCode);
-    } else if (formulaModal.targetType === 'matchRight' && typeof formulaModal.targetIndex === 'number') {
-      handleMatchRightChange(formulaModal.targetIndex, formulaCode);
-    }
-  };
+  const [formOptions, setFormOptions] = useState<FormOptionItem[]>([
+    createFormOption(1, ''),
+    createFormOption(0, ''),
+    createFormOption(0, ''),
+    createFormOption(0, ''),
+  ]);
 
   const fetchCategories = async () => {
     try {
@@ -167,10 +141,10 @@ export const QuestionBankPage: React.FC = () => {
     setFormMediaUrl('');
     setFormMediaType('');
     setFormOptions([
-      { option: '', score: 1 },
-      { option: '', score: 0 },
-      { option: '', score: 0 },
-      { option: '', score: 0 },
+      createFormOption(1, ''),
+      createFormOption(0, ''),
+      createFormOption(0, ''),
+      createFormOption(0, ''),
     ]);
     setFormError('');
     setIsAddOpen(true);
@@ -197,16 +171,14 @@ export const QuestionBankPage: React.FC = () => {
         const opts = detail.options || rawData?.options;
         if (opts && opts.length > 0) {
           setFormOptions(
-            opts.map((opt: QuestionOption) => ({
-              id: opt.id,
-              option: opt.question_option,
-              score: opt.score || 0,
-            }))
+            opts.map((opt: QuestionOption) =>
+              createFormOption(opt.score || 0, opt.question_option || '', opt.id)
+            )
           );
         } else {
           setFormOptions([
-            { option: '', score: 1 },
-            { option: '', score: 0 },
+            createFormOption(1, ''),
+            createFormOption(0, ''),
           ]);
         }
         setIsEditOpen(true);
@@ -271,12 +243,12 @@ export const QuestionBankPage: React.FC = () => {
     setFormType(newType);
     if (newType === 'True / False') {
       setFormOptions([
-        { option: 'Đúng', score: 1 },
-        { option: 'Sai', score: 0 },
+        createFormOption(1, 'Đúng'),
+        createFormOption(0, 'Sai'),
       ]);
     } else if (newType === 'Short Answer' || newType === 'Long Answer') {
       setFormOptions([
-        { option: formOptions[0]?.option || '', score: 1 },
+        createFormOption(1, formOptions[0]?.option || ''),
       ]);
     } else if (
       newType === 'Match / Ordering' ||
@@ -285,16 +257,16 @@ export const QuestionBankPage: React.FC = () => {
       String(newType).toLowerCase().includes('nối')
     ) {
       setFormOptions([
-        { option: ' ::: ', score: 1 },
-        { option: ' ::: ', score: 1 },
-        { option: ' ::: ', score: 1 },
+        createFormOption(1, ' ::: '),
+        createFormOption(1, ' ::: '),
+        createFormOption(1, ' ::: '),
       ]);
     } else if (formOptions.length < 2) {
       setFormOptions([
-        { option: '', score: 1 },
-        { option: '', score: 0 },
-        { option: '', score: 0 },
-        { option: '', score: 0 },
+        createFormOption(1, ''),
+        createFormOption(0, ''),
+        createFormOption(0, ''),
+        createFormOption(0, ''),
       ]);
     }
   };
@@ -322,7 +294,7 @@ export const QuestionBankPage: React.FC = () => {
   };
 
   const handleAddOption = () => {
-    setFormOptions([...formOptions, { option: '', score: 0 }]);
+    setFormOptions([...formOptions, createFormOption(0, '')]);
   };
 
   const handleRemoveOption = (index: number) => {
@@ -352,6 +324,11 @@ export const QuestionBankPage: React.FC = () => {
     e.preventDefault();
     setFormError('');
 
+    if (!formText || formText.trim() === '') {
+      setFormError('Vui lòng nhập nội dung câu hỏi.');
+      return;
+    }
+
     const isMatch =
       formType === 'Match / Ordering' ||
       String(formType) === '5' ||
@@ -366,6 +343,20 @@ export const QuestionBankPage: React.FC = () => {
         setFormError('Vui lòng nhập đầy đủ ít nhất 2 cặp nối (cả vế A và vế B).');
         return;
       }
+    } else if (
+      formType === 'Multiple Choice Single Answer' ||
+      formType === 'Multiple Choice Multiple Answers'
+    ) {
+      const hasEmpty = formOptions.some((o) => !o.option || o.option.trim() === '');
+      if (hasEmpty) {
+        setFormError('Vui lòng nhập đầy đủ nội dung cho tất cả các đáp án lựa chọn.');
+        return;
+      }
+      const hasCorrect = formOptions.some((o) => (o.score || 0) > 0);
+      if (!hasCorrect) {
+        setFormError('Vui lòng chọn ít nhất một đáp án đúng.');
+        return;
+      }
     }
 
     try {
@@ -377,7 +368,11 @@ export const QuestionBankPage: React.FC = () => {
         difficulty_level: formDifficulty,
         media_url: formMediaUrl,
         media_type: formMediaType,
-        options: formOptions,
+        options: formOptions.map((o) => ({
+          ...(o.id ? { id: o.id } : {}),
+          option: o.option,
+          score: o.score,
+        })),
       });
       if (res.status === 'success') {
         setIsAddOpen(false);
@@ -395,6 +390,11 @@ export const QuestionBankPage: React.FC = () => {
     if (!selectedQuestionId) return;
     setFormError('');
 
+    if (!formText || formText.trim() === '') {
+      setFormError('Vui lòng nhập nội dung câu hỏi.');
+      return;
+    }
+
     const isMatch =
       formType === 'Match / Ordering' ||
       String(formType) === '5' ||
@@ -409,6 +409,20 @@ export const QuestionBankPage: React.FC = () => {
         setFormError('Vui lòng nhập đầy đủ ít nhất 2 cặp nối (cả vế A và vế B).');
         return;
       }
+    } else if (
+      formType === 'Multiple Choice Single Answer' ||
+      formType === 'Multiple Choice Multiple Answers'
+    ) {
+      const hasEmpty = formOptions.some((o) => !o.option || o.option.trim() === '');
+      if (hasEmpty) {
+        setFormError('Vui lòng nhập đầy đủ nội dung cho tất cả các đáp án lựa chọn.');
+        return;
+      }
+      const hasCorrect = formOptions.some((o) => (o.score || 0) > 0);
+      if (!hasCorrect) {
+        setFormError('Vui lòng chọn ít nhất một đáp án đúng.');
+        return;
+      }
     }
 
     try {
@@ -420,7 +434,11 @@ export const QuestionBankPage: React.FC = () => {
         difficulty_level: formDifficulty,
         media_url: formMediaUrl,
         media_type: formMediaType,
-        options: formOptions,
+        options: formOptions.map((o) => ({
+          ...(o.id ? { id: o.id } : {}),
+          option: o.option,
+          score: o.score,
+        })),
       });
       if (res.status === 'success') {
         setIsEditOpen(false);
@@ -809,66 +827,73 @@ export const QuestionBankPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-3">
-                  {formOptions.map((opt, idx) => (
-                    <div key={idx} className="flex flex-col gap-1.5 p-2 rounded-xl bg-slate-50/70 border border-slate-200/80 dark:bg-slate-900/60 dark:border-slate-800">
-                      <div className="flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleScoreChange(idx, opt.score > 0 ? 0 : 1)}
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-all ${opt.score > 0
-                            ? 'border-emerald-500 bg-emerald-500 text-white shadow-xs'
-                            : 'border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-slate-900'
-                            }`}
-                          title={opt.score > 0 ? 'Đáp án đúng' : 'Nhấn để đặt là đáp án đúng'}
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                        </button>
+                  {formOptions.map((opt, idx) => {
+                    const isCorrect = (opt.score || 0) > 0;
+                    return (
+                      <div
+                        key={opt.keyId || opt.id || idx}
+                        className={`flex flex-col gap-2 p-3 rounded-xl border transition-all ${
+                          isCorrect
+                            ? 'border-emerald-300/90 bg-emerald-50/40 dark:border-emerald-800/80 dark:bg-emerald-950/20'
+                            : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleScoreChange(idx, isCorrect ? 0 : 1)}
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all cursor-pointer ${
+                                isCorrect
+                                  ? 'border-emerald-500 bg-emerald-500 text-white shadow-xs'
+                                  : 'border-slate-300 bg-white text-slate-400 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800'
+                              }`}
+                              title={isCorrect ? 'Đáp án đúng (Nhấn để hủy)' : 'Nhấn để đặt là đáp án đúng'}
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                            </button>
 
-                        <input
-                          type="text"
-                          required
-                          value={opt.option}
-                          readOnly={formType === 'True / False'}
-                          onChange={(e) => handleOptionChange(idx, e.target.value)}
-                          placeholder={`Đáp án ${String.fromCharCode(65 + idx)}... (hỗ trợ công thức hoặc LaTeX)`}
-                          className="flex-1 rounded-xl border border-slate-200 bg-white py-2 px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-hidden dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                        />
+                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                              Đáp án {String.fromCharCode(65 + idx)}
+                            </span>
 
-                        {formType !== 'True / False' && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenFormulaModal('option', idx, opt.option)}
-                            title="Chèn công thức toán vào đáp án này"
-                            className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/60 dark:text-indigo-300 transition-colors shrink-0 cursor-pointer"
-                          >
-                            <Calculator className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">Công thức</span>
-                          </button>
-                        )}
+                            {isCorrect && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 px-2 py-0.5 text-[11px] font-bold">
+                                Đúng
+                              </span>
+                            )}
+                          </div>
 
-                        {formType !== 'True / False' && formOptions.length > 2 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveOption(idx)}
-                            className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
-                            title="Xóa đáp án này"
-                          >
-                            <MinusCircle className="h-5 w-5" />
-                          </button>
+                          {formType !== 'True / False' && formOptions.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveOption(idx)}
+                              className="text-slate-400 hover:text-rose-500 transition-colors cursor-pointer p-1"
+                              title="Xóa đáp án này"
+                            >
+                              <MinusCircle className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
+
+                        {formType === 'True / False' ? (
+                          <div className="py-1 px-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                            {opt.option}
+                          </div>
+                        ) : (
+                          <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xs">
+                            <TinyMceEditor
+                              id={`opt-editor-${opt.keyId || opt.id || idx}`}
+                              value={opt.option}
+                              onChange={(val) => handleOptionChange(idx, val)}
+                              compact
+                              height={100}
+                            />
+                          </div>
                         )}
                       </div>
-
-                      {/* Live preview for this option if it contains math */}
-                      {opt.option && (opt.option.includes('$') || opt.option.includes('\\') || opt.option.includes('^') || opt.option.includes('_') || opt.option.includes('<math')) && (
-                        <div className="ml-10 flex items-center gap-2 rounded-lg bg-white dark:bg-slate-950 border border-indigo-100 dark:border-indigo-900/40 px-2.5 py-1 text-xs">
-                          <span className="text-[11px] font-bold text-indigo-500 shrink-0">Hiển thị:</span>
-                          <div className="flex-1 overflow-x-auto text-slate-800 dark:text-slate-200">
-                            <MathRenderer content={opt.option} />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -876,34 +901,18 @@ export const QuestionBankPage: React.FC = () => {
           {/* Short Answer: Accepted answers */}
           {formType === 'Short Answer' && (
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
-                  Đáp án chấp nhận (các phương án phân tách bởi dấu phẩy):
-                </label>
-                <button
-                  type="button"
-                  onClick={() => handleOpenFormulaModal('shortAnswer', 0, formOptions[0]?.option)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300 transition-colors cursor-pointer"
-                >
-                  <Calculator className="h-3.5 w-3.5" /> Chèn công thức
-                </button>
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
+                Đáp án chấp nhận:
+              </label>
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xs">
+                <TinyMceEditor
+                  id={`opt-short-answer-${formOptions[0]?.keyId || '0'}`}
+                  value={formOptions[0]?.option || ''}
+                  onChange={(val) => handleOptionChange(0, val)}
+                  compact
+                  height={100}
+                />
               </div>
-              <input
-                type="text"
-                required
-                value={formOptions[0]?.option || ''}
-                onChange={(e) => handleOptionChange(0, e.target.value)}
-                placeholder="Ví dụ: \frac{1}{2}, 0.5, 1/2..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-3 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-hidden dark:border-slate-800 dark:bg-slate-950 dark:text-white"
-              />
-              {formOptions[0]?.option && (formOptions[0].option.includes('$') || formOptions[0].option.includes('\\') || formOptions[0].option.includes('^') || formOptions[0].option.includes('_') || formOptions[0].option.includes('<math')) && (
-                <div className="flex items-center gap-2 rounded-lg bg-white dark:bg-slate-950 border border-indigo-100 dark:border-indigo-900/40 px-2.5 py-1 text-xs">
-                  <span className="text-[11px] font-bold text-indigo-500 shrink-0">Hiển thị:</span>
-                  <div className="flex-1 overflow-x-auto text-slate-800 dark:text-slate-200">
-                    <MathRenderer content={formOptions[0].option} />
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -919,12 +928,12 @@ export const QuestionBankPage: React.FC = () => {
                     Cấu hình các cặp nối (Vế A <span className="text-indigo-600">ghép với</span> Vế B)
                   </label>
                   <span className="text-[11px] text-slate-400">
-                    Nhập nội dung tương ứng cho từng cặp. Hỗ trợ công thức toán cho cả vế A và vế B.
+                    Sử dụng trình soạn thảo TinyMCE để nhập nội dung và công thức toán cho cả Vế A và Vế B.
                   </span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setFormOptions([...formOptions, { option: ' ::: ', score: 1 }])}
+                  onClick={() => setFormOptions([...formOptions, createFormOption(1, ' ::: ')])}
                   className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300 transition-colors cursor-pointer"
                 >
                   <PlusCircle className="h-4 w-4" /> Thêm cặp nối
@@ -936,7 +945,7 @@ export const QuestionBankPage: React.FC = () => {
                   const pair = parseMatchPair(opt.option);
                   return (
                     <div
-                      key={idx}
+                      key={opt.keyId || opt.id || idx}
                       className="flex flex-col gap-2 rounded-xl border border-slate-200 dark:border-slate-800 p-3 bg-slate-50/60 dark:bg-slate-900/60"
                     >
                       <div className="flex items-center justify-between">
@@ -944,7 +953,9 @@ export const QuestionBankPage: React.FC = () => {
                           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
                             {idx + 1}
                           </span>
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Cặp ghép nối {idx + 1}:</span>
+                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            Cặp ghép nối {idx + 1}:
+                          </span>
                         </div>
                         {formOptions.length > 2 && (
                           <button
@@ -958,64 +969,38 @@ export const QuestionBankPage: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
                         {/* Left Item */}
                         <div className="flex-1 space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              required
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Vế A:</span>
+                          <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                            <TinyMceEditor
+                              id={`match-left-${opt.keyId || opt.id || idx}`}
                               value={pair.left}
-                              onChange={(e) => handleMatchLeftChange(idx, e.target.value)}
-                              placeholder="Vế A..."
-                              className="flex-1 rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-hidden dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                              onChange={(val) => handleMatchLeftChange(idx, val)}
+                              compact
+                              height={95}
                             />
-                            <button
-                              type="button"
-                              onClick={() => handleOpenFormulaModal('matchLeft', idx, pair.left)}
-                              title="Chèn công thức toán vào Vế A"
-                              className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950 dark:text-indigo-300 cursor-pointer"
-                            >
-                              <Calculator className="h-3.5 w-3.5" />
-                            </button>
                           </div>
-                          {pair.left && (pair.left.includes('$') || pair.left.includes('\\') || pair.left.includes('^') || pair.left.includes('_') || pair.left.includes('<math')) && (
-                            <div className="px-2 py-0.5 rounded bg-white dark:bg-slate-950 border border-indigo-100 dark:border-indigo-900/40 text-[11px] overflow-x-auto text-slate-800 dark:text-slate-200">
-                              <MathRenderer content={pair.left} />
-                            </div>
-                          )}
                         </div>
 
                         {/* Matching Arrow */}
-                        <div className="flex items-center justify-center text-indigo-600 dark:text-indigo-400 px-1 shrink-0">
-                          <ArrowRightLeft className="h-4 w-4" />
+                        <div className="flex items-center justify-center text-indigo-600 dark:text-indigo-400 px-1 shrink-0 self-center">
+                          <ArrowRightLeft className="h-5 w-5" />
                         </div>
 
                         {/* Right Item */}
                         <div className="flex-1 space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              required
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Vế B:</span>
+                          <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                            <TinyMceEditor
+                              id={`match-right-${opt.keyId || opt.id || idx}`}
                               value={pair.right}
-                              onChange={(e) => handleMatchRightChange(idx, e.target.value)}
-                              placeholder="Vế B (Đáp án ghép tương ứng)..."
-                              className="flex-1 rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-hidden dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                              onChange={(val) => handleMatchRightChange(idx, val)}
+                              compact
+                              height={95}
                             />
-                            <button
-                              type="button"
-                              onClick={() => handleOpenFormulaModal('matchRight', idx, pair.right)}
-                              title="Chèn công thức toán vào Vế B"
-                              className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950 dark:text-indigo-300 cursor-pointer"
-                            >
-                              <Calculator className="h-3.5 w-3.5" />
-                            </button>
                           </div>
-                          {pair.right && (pair.right.includes('$') || pair.right.includes('\\') || pair.right.includes('^') || pair.right.includes('_') || pair.right.includes('<math')) && (
-                            <div className="px-2 py-0.5 rounded bg-white dark:bg-slate-950 border border-indigo-100 dark:border-indigo-900/40 text-[11px] overflow-x-auto text-slate-800 dark:text-slate-200">
-                              <MathRenderer content={pair.right} />
-                            </div>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -1210,22 +1195,7 @@ export const QuestionBankPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Math Formula Modal for Options */}
-      <MathFormulaModal
-        isOpen={formulaModal.isOpen}
-        onClose={() => setFormulaModal((prev) => ({ ...prev, isOpen: false }))}
-        onInsert={handleInsertFormula}
-        initialValue={formulaModal.initialValue}
-        title={
-          formulaModal.targetType === 'option'
-            ? `Chèn công thức toán cho Đáp án ${String.fromCharCode(65 + (formulaModal.targetIndex || 0))}`
-            : formulaModal.targetType === 'matchLeft'
-            ? `Chèn công thức toán cho Vế A (Cặp ${(formulaModal.targetIndex || 0) + 1})`
-            : formulaModal.targetType === 'matchRight'
-            ? `Chèn công thức toán cho Vế B (Cặp ${(formulaModal.targetIndex || 0) + 1})`
-            : 'Chèn công thức toán cho đáp án ngắn'
-        }
-      />
+
 
       {/* Delete Modal */}
       <ConfirmModal
