@@ -3,10 +3,56 @@ import { Hono } from 'hono';
 export const mmlRouter = new Hono();
 
 function renderMmlToSvgString(input: string): { svg: string; width: number; height: number; baseline: number } {
-  const clean = (input || '').replace(/\r/g, '').replace(/\n/g, '').trim();
-  // Extract text/symbol tokens from MathML for a clean visual representation
+  let clean = (input || '').replace(/\r/g, '').replace(/\n/g, '').trim();
+  clean = clean
+    .replace(/«/g, '<')
+    .replace(/»/g, '>')
+    .replace(/&laquo;/g, '<')
+    .replace(/&raquo;/g, '>')
+    .replace(/¨/g, '"')
+    .replace(/&quot;/g, '"')
+    .replace(/§/g, "'");
+
+  // Check if it contains a fraction: <mfrac>(...)</mfrac>
+  const fracMatch = clean.match(/<mfrac[^>]*>([\s\S]*?)<\/mfrac>/i);
+  if (fracMatch) {
+    const fracContent = fracMatch[1];
+    const parts = fracContent.match(/<m[a-z]+[^>]*>[\s\S]*?<\/m[a-z]+>/gi) || [];
+    let numText = '';
+    let denText = '';
+    if (parts.length >= 2) {
+      numText = parts[0].replace(/<[^>]+>/g, '').trim();
+      denText = parts.slice(1).join('').replace(/<[^>]+>/g, '').trim();
+    } else {
+      const allText = fracContent.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+      numText = allText[0] || '1';
+      denText = allText.slice(1).join(' ') || '2';
+    }
+
+    const afterFrac = clean.substring(clean.indexOf('</mfrac>') + 8).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+    const charW = 10;
+    const numW = Math.max(16, numText.length * charW);
+    const denW = Math.max(16, denText.length * charW);
+    const fracBarW = Math.max(numW, denW) + 12;
+    const restW = afterFrac ? afterFrac.length * charW + 20 : 0;
+    const totalW = fracBarW + restW + 16;
+    const totalH = 42;
+    const baseline = 26;
+    const fracCenterX = 8 + fracBarW / 2;
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:wrs="http://www.wiris.com/xml/cvs-extension" width="${totalW}" height="${totalH}" wrs:baseline="${baseline}" viewBox="0 0 ${totalW} ${totalH}">
+  <text x="${fracCenterX}" y="14" font-family="Cambria Math, KaTeX_Main, serif" font-size="14" fill="#1e293b" text-anchor="middle">${numText}</text>
+  <line x1="8" y1="20" x2="${8 + fracBarW}" y2="20" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="${fracCenterX}" y="34" font-family="Cambria Math, KaTeX_Main, serif" font-size="14" fill="#1e293b" text-anchor="middle">${denText}</text>
+  ${afterFrac ? `<text x="${8 + fracBarW + 10}" y="${baseline}" font-family="Cambria Math, KaTeX_Main, serif" font-size="16" fill="#1e293b">${afterFrac}</text>` : ''}
+</svg>`;
+    return { svg, width: totalW, height: totalH, baseline };
+  }
+
+  // Fallback for general expressions
   const text = clean.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || 'f(x)';
-  const width = Math.max(50, Math.min(600, text.length * 10 + 24));
+  const width = Math.max(48, text.length * 10 + 24);
   const height = 32;
   const baseline = 22;
 

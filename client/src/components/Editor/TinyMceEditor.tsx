@@ -93,6 +93,74 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps> = ({
         setup: (editor: any) => {
           editorInstanceRef.current = editor;
 
+          const updateWirisFormulaImages = () => {
+            if (!editor || !editor.getBody) return;
+            try {
+              const body = editor.getBody();
+              if (!body) return;
+              const imgs = body.querySelectorAll('img.Wirisformula, img[data-mathml]');
+              imgs.forEach((img: HTMLImageElement) => {
+                const rawMml = img.getAttribute('data-mathml');
+                if (!rawMml) return;
+
+                let mml = rawMml
+                  .replace(/«/g, '<')
+                  .replace(/»/g, '>')
+                  .replace(/&laquo;/g, '<')
+                  .replace(/&raquo;/g, '>')
+                  .replace(/¨/g, '"')
+                  .replace(/&quot;/g, '"')
+                  .replace(/§/g, "'");
+
+                if (!mml.includes('xmlns=')) {
+                  mml = mml.replace('<math', '<math xmlns="http://www.w3.org/1998/Math/MathML"');
+                }
+
+                if (window.MathJax && typeof window.MathJax.mathml2svg === 'function') {
+                  try {
+                    const mjNode = window.MathJax.mathml2svg(mml, { display: false });
+                    const svgEl = mjNode ? mjNode.querySelector('svg') : null;
+                    if (svgEl) {
+                      if (!svgEl.getAttribute('xmlns')) {
+                        svgEl.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                      }
+                      const wAttr = svgEl.getAttribute('width') || '2ex';
+                      const hAttr = svgEl.getAttribute('height') || '2ex';
+                      const wEx = parseFloat(wAttr) || 2;
+                      const hEx = parseFloat(hAttr) || 2;
+                      const style = svgEl.getAttribute('style') || '';
+                      const vaMatch = style.match(/vertical-align:\s*(-?[\d.]+)ex/);
+                      const vaEx = vaMatch ? parseFloat(vaMatch[1]) : 0;
+                      const ratio = 8.5;
+
+                      const wPx = Math.max(16, Math.round(wEx * ratio));
+                      const hPx = Math.max(16, Math.round(hEx * ratio));
+                      const bPx = Math.max(0, Math.round((hEx + vaEx) * ratio));
+
+                      svgEl.setAttribute('width', String(wPx) + 'px');
+                      svgEl.setAttribute('height', String(hPx) + 'px');
+                      svgEl.setAttribute('xmlns:wrs', 'http://www.wiris.com/xml/cvs-extension');
+                      svgEl.setAttribute('wrs:baseline', String(bPx));
+
+                      const svgStr = svgEl.outerHTML;
+                      const newSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+                      if (img.src !== newSrc) {
+                        img.src = newSrc;
+                      }
+                      img.style.verticalAlign = 'middle';
+                      img.style.cursor = 'pointer';
+                      img.style.maxWidth = 'none';
+                    }
+                  } catch (e) {
+                    // ignore
+                  }
+                }
+              });
+            } catch {
+              // ignore
+            }
+          };
+
           editor.on('init', () => {
             const currentInitialVal = valueRef.current;
             if (currentInitialVal) {
@@ -100,6 +168,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps> = ({
               editor.setContent(currentInitialVal);
               isUpdatingRef.current = false;
             }
+            updateWirisFormulaImages();
           });
 
           const syncContent = () => {
@@ -107,9 +176,16 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps> = ({
               const content = editor.getContent();
               onChangeRef.current?.(content);
             }
+            updateWirisFormulaImages();
           };
 
           editor.on('change keyup NodeChange undo redo blur SetContent ExecCommand', syncContent);
+
+          if (window.MathJax?.startup?.promise) {
+            window.MathJax.startup.promise.then(() => {
+              updateWirisFormulaImages();
+            });
+          }
         },
       });
 
